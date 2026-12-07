@@ -60,6 +60,8 @@ void platform_window_shadow(void *sdl_window);
 
 /* fusebox --background (background.h) at login, or no more. */
 void platform_autostart(bool on);
+/* Linux: FuseBox in the app menu (Windows: nothing; it's found by its exe). */
+void platform_menu_entry(void);
 /* Starts it now, unless it runs. by_game: from a game Steam started, so
  * not as part of it: Steam would say the game still runs. */
 void platform_start_background(bool by_game);

@@ -4054,6 +4054,7 @@ int main(int argc, char **argv)
    platform_window_shadow(app.window);
    set_window_icon();
    SDL_GL_SetSwapInterval(1);
+   platform_menu_entry();
    base = SDL_GetBasePath();
    SDL_snprintf(fonts, sizeof(fonts), "%sfonts", base ? base : "");
    ui_init(fonts);
