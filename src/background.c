@@ -333,7 +333,8 @@ int background_unlocks(const char *data_dir, const char *config_dir, const char 
 /* How a game is started, and what Steam is to know of it. */
 struct start
 {
-   char exe[1024], args[1600], dir[1024];
+   /* args: room for a Flatpak's (inject_flatpak). */
+   char exe[1024], args[4096], dir[1024];
    char name[256], icon[1024], launch_options[512];
    Uint32 appid;
    bool overlay, input;
@@ -618,9 +619,13 @@ int background_game(const char *data_dir, const char *config_dir, char **argv)
 #ifndef _WIN32
    if (steam_menus() && !inject_prepare())
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "The game can't be put on a LAN");
+   inject_overlay();
 #endif
    if (!old)
       platform_flatpak_access(s.exe, path);
+#ifndef _WIN32
+   inject_flatpak(s.exe, sizeof(s.exe), s.args, sizeof(s.args));
+#endif
    if (!platform_run_game(s.exe, s.args, s.dir, argv, skip, &code))
    {
       SDL_snprintf(error, sizeof(error), "Can't start this game:\n%s", s.exe);
@@ -629,6 +634,7 @@ int background_game(const char *data_dir, const char *config_dir, char **argv)
    lan_playing(config_dir, 0, "", false);
 #ifndef _WIN32
    inject_over();
+   inject_flatpak_over();
 #endif
    played_file(config_dir, played, sizeof(played));
    SDL_snprintf(ended, sizeof(ended), "%u", (unsigned)history_appid());

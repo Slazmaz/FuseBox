@@ -10,6 +10,14 @@
 /* In this process' environment, for the game it starts; and once that's over. */
 bool inject_prepare(void);
 void inject_over(void);
+/* With Steam's overlay: libfuseboxoverlay.so (overlayhook_linux.c), by which it
+ * works in games on Wayland and Qt's on X11 too. */
+void inject_overlay(void);
+/* With Steam's overlay, a Flatpak's game (exe in flatpak/exports/bin) by flatpak
+ * run, so that it has the overlay too: exe and args changed, false if they
+ * aren't. And once it's over. */
+bool inject_flatpak(char *exe, size_t exe_size, char *args, size_t args_size);
+void inject_flatpak_over(void);
 #endif
 
 /* The LAN there is now; NULL for none. players: a bit for each other's number. */

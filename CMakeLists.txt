@@ -166,6 +166,14 @@ else()
    add_library(fuseboxlan SHARED src/lanhook_linux.c)
    set_target_properties(fuseboxlan PROPERTIES C_VISIBILITY_PRESET hidden)
    target_link_libraries(fuseboxlan PRIVATE ${CMAKE_DL_LIBS})
+   # Steam's overlay's keys and mouse in games on Wayland (LD_PRELOAD, after it).
+   # The game's own libX11, never one linked in.
+   find_package(Threads REQUIRED)
+   add_library(fuseboxoverlay SHARED src/overlayhook_linux.c)
+   set_target_properties(fuseboxoverlay PROPERTIES C_VISIBILITY_PRESET hidden
+      LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+   target_link_libraries(fuseboxoverlay PRIVATE X11 Threads::Threads ${CMAKE_DL_LIBS})
+   add_dependencies(fusebox fuseboxoverlay)
 endif()
 set_target_properties(fuseboxlan PROPERTIES
    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
@@ -183,6 +191,9 @@ endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
    set(OWN fusebox fusebox-cli fusebox_core fuseboxlan)
+   if(NOT WIN32)
+      list(APPEND OWN fuseboxoverlay)
+   endif()
    foreach(t ${OWN})
       target_compile_options(${t} PRIVATE -Wall -Wextra -Wno-unused-parameter)
    endforeach()
