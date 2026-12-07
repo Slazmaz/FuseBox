@@ -1,7 +1,8 @@
-"""Zips build/ into build/FuseBox-<version>-windows-x64.zip (on Linux
--linux-x64.zip, of the folder tools/make_linux.sh gives), for a GitHub
-release: FuseBox looks for a file named so in the latest release (update.c).
-On Linux also the same in a .tar.gz, for people.
+"""Zips build/ into build/FuseBox-<version>-windows-x64.zip (Linux's:
+-linux-x64.zip, of the folder tools/make_linux.sh gives; Windows' is built on
+Windows, or on Linux by tools/make_windows.sh), for a GitHub release: FuseBox
+looks for a file named so in the latest release (update.c). Linux's also in a
+.tar.gz, for people.
 Only FuseBox's own files go in, never what it keeps next to its exe.
 
 Standard library only: build, then python tools/make_release.py
@@ -14,8 +15,9 @@ import tarfile
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINUX = sys.platform == "linux"
 BUILD = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build")
+# By what was built: Windows' is cross-built on Linux too (tools/make_windows.sh).
+LINUX = not os.path.exists(os.path.join(BUILD, "fusebox.exe"))
 PROGRAMS = ("fusebox", "fusebox-cli", "lib/libfuseboxlan.so", "lib/libfuseboxoverlay.so") if LINUX else ("fusebox.exe", "fusebox-cli.exe", "lib/fuseboxlan.dll")
 LICENSES = {
     "licenses/FuseBox.txt": "LICENSE",
