@@ -1351,6 +1351,10 @@ bool platform_run_game(const char *exe, const char *args, const char *dir, char 
    pid = fork();
    if (pid == 0)
    {
+      /* AppImages made with sharun (Eden's, among many) drop LD_PRELOAD, and
+       * with it Steam's overlay and the LAN's library, unless told not to. */
+      if (getenv("LD_PRELOAD"))
+         setenv("SHARUN_ALLOW_LD_PRELOAD", "1", 0);
       if (dir[0] && chdir(dir) != 0)
          _exit(127);
       execv(list[0], list);
