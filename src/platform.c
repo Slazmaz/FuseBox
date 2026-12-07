@@ -4,6 +4,7 @@
 #endif
 
 #include "platform.h"
+#include "bolt.h"
 
 #include <SDL3/SDL.h>
 
@@ -558,6 +559,10 @@ void platform_autostart(bool on)
    RegCloseKey(key);
 }
 
+void platform_menu_entry(void)
+{
+}
+
 /* Closed by Windows when the process ends, unless it's passed on. */
 static HANDLE only;
 
@@ -1075,6 +1080,49 @@ void platform_autostart(bool on)
    SDL_snprintf(text, sizeof(text), "[Desktop Entry]\nType=Application\nName=FuseBox\n"
          "Exec=\"%s\" --background\nNoDisplay=true\n", exe);
    SDL_SaveFile(path, text, SDL_strlen(text));
+}
+
+/* The zip has no installer: the window adds FuseBox to the app menu
+ * (launchers, search) with the bolt as its icon, again when its folder moved.
+ * Named for the exe, the window's app id, so the taskbar matches them. */
+void platform_menu_entry(void)
+{
+   enum { SIZE = 256 };
+   char data[1024], path[1100], exe[1024], text[1600], *have;
+   const char *xdg = SDL_getenv("XDG_DATA_HOME");
+   SDL_Surface *s;
+
+   if (!own_exe(exe, sizeof(exe)))
+      return;
+   if (xdg && xdg[0])
+      SDL_strlcpy(data, xdg, sizeof(data));
+   else
+   {
+      platform_home(data, sizeof(data));
+      SDL_strlcat(data, "/.local/share", sizeof(data));
+   }
+   SDL_snprintf(path, sizeof(path), "%s/icons/hicolor/%dx%d/apps", data, SIZE, SIZE);
+   SDL_CreateDirectory(path);
+   SDL_strlcat(path, "/fusebox.png", sizeof(path));
+   /* Each time: a newer FuseBox may draw it differently. */
+   if ((s = SDL_CreateSurface(SIZE, SIZE, SDL_PIXELFORMAT_RGBA32)))
+   {
+      bolt_icon(s->pixels, SIZE);
+      SDL_SavePNG(s, path);
+      SDL_DestroySurface(s);
+   }
+   SDL_snprintf(path, sizeof(path), "%s/applications", data);
+   SDL_CreateDirectory(path);
+   SDL_strlcat(path, "/fusebox.desktop", sizeof(path));
+   SDL_snprintf(text, sizeof(text), "[Desktop Entry]\nType=Application\nName=FuseBox\n"
+         "GenericName=Game Library\nComment=Game art and non-Steam games for Steam\n"
+         "Exec=\"%s\"\nIcon=fusebox\nTerminal=false\nCategories=Game;\n"
+         "StartupWMClass=fusebox\n", exe);
+   /* Written only when it changes: launchers reread the folder each time. */
+   have = SDL_LoadFile(path, NULL);
+   if (!have || SDL_strcmp(have, text) != 0)
+      SDL_SaveFile(path, text, SDL_strlen(text));
+   SDL_free(have);
 }
 
 /* Locked by the background one, or the session, while it runs. */
