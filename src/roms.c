@@ -6,6 +6,11 @@
 
 #include <SDL3/SDL.h>
 
+#ifndef _WIN32
+#include <mntent.h>
+#include <stdio.h>
+#endif
+
 /* Lists in the tables below are separated by '|'. */
 
 #ifdef _WIN32
@@ -810,6 +815,33 @@ static void find_emulators(struct scan *sc)
 
 #else
 
+/* Other drives, as Windows' fixed drives are walked: /mnt/hdd and the like
+ * often hold the ROMs. The system's own folders and loop mounts (snaps)
+ * aren't. */
+static void walk_drives(struct scan *sc)
+{
+   static const char *const skip[] = { "/", "/boot", "/boot/*", "/home", "/usr", "/usr/*",
+      "/var", "/var/*", "/opt", "/tmp", "/snap/*", "/proc*", "/sys*", "/dev*", "/run/user/*" };
+   FILE *f = setmntent("/proc/self/mounts", "r");
+   struct mntent *m;
+   size_t i;
+
+   if (!f)
+      return;
+   while ((m = getmntent(f)))
+   {
+      if (SDL_strncmp(m->mnt_fsname, "/dev/", 5) != 0
+            || SDL_strncmp(m->mnt_fsname, "/dev/loop", 9) == 0)
+         continue;
+      for (i = 0; i < SDL_arraysize(skip); i++)
+         if (disk_match(m->mnt_dir, skip[i]))
+            break;
+      if (i == SDL_arraysize(skip))
+         walk(sc, m->mnt_dir, 0, false);
+   }
+   endmntent(f);
+}
+
 static void find_emulators(struct scan *sc)
 {
    static const char *const bins[] = { "/usr/bin", "/usr/local/bin", "/usr/games",
@@ -835,6 +867,7 @@ static void find_emulators(struct scan *sc)
    }
    walk(sc, home, 0, false);
    walk(sc, "/opt", 0, false);
+   walk_drives(sc);
    join(path, sizeof(path), home, ".local/share/Steam/steamapps/common");
    walk(sc, path, 0, false);
    /* SteamOS's memory cards. */
