@@ -1,6 +1,6 @@
 """Draws FuseBox's icon (a white lightning bolt on a blue rounded tile) into
 src/fusebox.ico, for the .exe. The window and the tray draw the same icon
-(src/bolt.c): keep BOLT, BLUE and RADIUS in step with it.
+(src/bolt.c): keep BOLT, BLUE, RADIUS and TILE in step with it.
 
 Standard library only: python tools/make_icon.py
 """
@@ -14,6 +14,8 @@ BOLT = [(0.14, -0.40), (-0.27, 0.06), (-0.01, 0.06),
 # C_ACCENT.
 BLUE = (0.30, 0.56, 1.00)
 RADIUS = 0.22
+# The tile's share of the image: a margin like others' icons.
+TILE = 0.84
 SIZES = [16, 24, 32, 48, 64, 128, 256]
 SUB = 4
 
@@ -38,8 +40,8 @@ def render(size):
             r = g = b = a = 0.0
             for sy in range(SUB):
                 for sx in range(SUB):
-                    fx = (x + (sx + 0.5) / SUB) / size - 0.5
-                    fy = (y + (sy + 0.5) / SUB) / size - 0.5
+                    fx = ((x + (sx + 0.5) / SUB) / size - 0.5) / TILE
+                    fy = ((y + (sy + 0.5) / SUB) / size - 0.5) / TILE
                     qx = max(abs(fx) - (0.5 - RADIUS), 0.0)
                     qy = max(abs(fy) - (0.5 - RADIUS), 0.0)
                     if qx * qx + qy * qy > RADIUS * RADIUS:
