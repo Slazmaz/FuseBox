@@ -1052,21 +1052,25 @@ bool roms_add_emulator(struct game *g, const char *exe)
    return true;
 }
 
-/* Every way to start each system, in the order of the emulators' table. */
+/* Every way to start each system, in the order of the emulators' table; of
+ * one emulator, a Flatpak last: its sandbox needs more done for it (Steam's
+ * overlay, the ROMs' folders) and the one outside just works. */
 static void make_options(struct scan *sc)
 {
-   int e, i;
+   int e, i, sandboxed;
 
    for (e = 0; e < EMULATORS; e++)
-      for (i = 0; i < sc->emulator_count; i++)
-      {
-         const struct found_emulator *f = &sc->emulators[i];
+      for (sandboxed = 0; sandboxed < 2; sandboxed++)
+         for (i = 0; i < sc->emulator_count; i++)
+         {
+            const struct found_emulator *f = &sc->emulators[i];
 
-         if (f->emulator != e)
-            continue;
-         SDL_Log("Emulator: %s (%s)", emulators[e].name, f->exe);
-         emulator_options(sc, f);
-      }
+            if (f->emulator != e
+                  || (SDL_strstr(f->exe, "/flatpak/exports/bin/") != NULL) != (sandboxed == 1))
+               continue;
+            SDL_Log("Emulator: %s (%s)", emulators[e].name, f->exe);
+            emulator_options(sc, f);
+         }
    /* Then the user's own, for what they were added for. */
    library_lock();
    for (i = 0; i < cfg.added_count; i++)

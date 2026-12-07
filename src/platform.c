@@ -563,6 +563,10 @@ void platform_menu_entry(void)
 {
 }
 
+void platform_flatpak_access(const char *exe, const char *path)
+{
+}
+
 /* Closed by Windows when the process ends, unless it's passed on. */
 static HANDLE only;
 
@@ -1123,6 +1127,57 @@ void platform_menu_entry(void)
    if (!have || SDL_strcmp(have, text) != 0)
       SDL_SaveFile(path, text, SDL_strlen(text));
    SDL_free(have);
+}
+
+/* A Flatpak's sandbox has none of the user's files: an emulator given a ROM
+ * outside it can't open it (Eden says its format isn't supported). Its
+ * folder is let in for good, as `flatpak override` would by hand, so
+ * games of more files (.cue and .bin, .m3u) and saves beside it work too. */
+void platform_flatpak_access(const char *exe, const char *path)
+{
+   static const char bin[] = "/flatpak/exports/bin/";
+   const char *id = SDL_strstr(exe, bin), *args[6];
+   char dir[1024], data[1024], file[1300], grant[1100], *slash, *have;
+   const char *xdg = SDL_getenv("XDG_DATA_HOME");
+   SDL_Process *p;
+
+   if (!id || !path[0] || !platform_exists(path))
+      return;
+   id += sizeof(bin) - 1;
+   SDL_strlcpy(dir, path, sizeof(dir));
+   if (!(slash = SDL_strrchr(dir, '/')) || slash == dir)
+      return;
+   *slash = '\0';
+   if (xdg && xdg[0])
+      SDL_strlcpy(data, xdg, sizeof(data));
+   else
+   {
+      platform_home(data, sizeof(data));
+      SDL_strlcat(data, "/.local/share", sizeof(data));
+   }
+   /* Once: flatpak takes a while to start. */
+   SDL_snprintf(file, sizeof(file), "%s/flatpak/overrides/%s", data, id);
+   SDL_snprintf(grant, sizeof(grant), "%s;", dir);
+   have = SDL_LoadFile(file, NULL);
+   if (have && (SDL_strstr(have, grant) || SDL_strstr(have, "=host;")
+         || SDL_strstr(have, ";host;")))
+   {
+      SDL_free(have);
+      return;
+   }
+   SDL_free(have);
+   SDL_snprintf(grant, sizeof(grant), "--filesystem=%s", dir);
+   args[0] = "flatpak";
+   args[1] = "override";
+   args[2] = "--user";
+   args[3] = grant;
+   args[4] = id;
+   args[5] = NULL;
+   if ((p = platform_process(args, 0)))
+   {
+      SDL_WaitProcess(p, true, NULL);
+      SDL_DestroyProcess(p);
+   }
 }
 
 /* Locked by the background one, or the session, while it runs. */

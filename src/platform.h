@@ -62,6 +62,9 @@ void platform_window_shadow(void *sdl_window);
 void platform_autostart(bool on);
 /* Linux: FuseBox in the app menu (Windows: nothing; it's found by its exe). */
 void platform_menu_entry(void);
+/* Linux: lets a Flatpak emulator (exe in flatpak/exports/bin) see the ROM's
+ * folder. Windows: nothing. */
+void platform_flatpak_access(const char *exe, const char *path);
 /* Starts it now, unless it runs. by_game: from a game Steam started, so
  * not as part of it: Steam would say the game still runs. */
 void platform_start_background(bool by_game);

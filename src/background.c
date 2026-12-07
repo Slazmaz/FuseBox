@@ -619,6 +619,8 @@ int background_game(const char *data_dir, const char *config_dir, char **argv)
    if (steam_menus() && !inject_prepare())
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "The game can't be put on a LAN");
 #endif
+   if (!old)
+      platform_flatpak_access(s.exe, path);
    if (!platform_run_game(s.exe, s.args, s.dir, argv, skip, &code))
    {
       SDL_snprintf(error, sizeof(error), "Can't start this game:\n%s", s.exe);
