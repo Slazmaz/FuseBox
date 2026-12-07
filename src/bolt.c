@@ -26,6 +26,9 @@ void bolt_icon(Uint8 *rgba, int size)
    enum { SUB = 4 };
    /* C_ACCENT (main.c). */
    const float radius = 0.22f, blue[3] = { 0.30f, 0.56f, 1.00f };
+   /* The tile's share of the image: others' icons leave a margin, and one
+    * edge to edge looks bigger than them in taskbars and menus. */
+   const float tile = 0.84f;
    int x, y, sx, sy;
 
    for (y = 0; y < size; y++)
@@ -36,8 +39,8 @@ void bolt_icon(Uint8 *rgba, int size)
          for (sy = 0; sy < SUB; sy++)
             for (sx = 0; sx < SUB; sx++)
             {
-               float fx = (x + (sx + 0.5f) / SUB) / size - 0.5f;
-               float fy = (y + (sy + 0.5f) / SUB) / size - 0.5f;
+               float fx = ((x + (sx + 0.5f) / SUB) / size - 0.5f) / tile;
+               float fy = ((y + (sy + 0.5f) / SUB) / size - 0.5f) / tile;
                float qx = SDL_max(SDL_fabsf(fx) - (0.5f - radius), 0.0f);
                float qy = SDL_max(SDL_fabsf(fy) - (0.5f - radius), 0.0f);
                if (qx * qx + qy * qy > radius * radius)
