@@ -2,7 +2,7 @@
 #define FUSEBOX_STEAMUI_JS_H
 
 /* Counted up with each change to the script: an older one is replaced. */
-#define STEAMUI_VERSION "46"
+#define STEAMUI_VERSION "48"
 
 /* Run in Steam's SharedJSContext. Returns "ready", "wait" (Steam is still
  * starting) or "unsupported".
@@ -57,95 +57,70 @@
  * one is made. Who came or left is told by Steam's toast for a friend who plays,
  * its words changed on the way. It's given again and again: over if it isn't.
  *
- * The overlay has a button for achievements, not for shortcuts: its entry among
- * the overlay's is changed. What's behind it (and Big Picture's item) asks the
+ * The overlay has a button for achievements, not for shortcuts: it's drawn with a
+ * game that says it's none. What's behind it (and Big Picture's item) asks the
  * game's details how many there are: they're answered for here. Opened while a
  * game runs, what was unlocked since is asked for like a click.
  *
  * Friends' achievements go in the achievements' section, under its link, and
  * leaderboards after it, a section made of Steam's parts: like the button.
- * Modules are
- * found by what's in them: their numbers change with every Steam update. */
+ *
+ * Steam's interface is made of JavaScript modules, which can be had again but not
+ * looked into: only what they export, by names that change with every update. React
+ * and the query cache are had so. The rest is seen as it's drawn, by its props:
+ * React's jsx is asked for all of it. Classes of CSS have no names any more. */
 #define STEAMUI_JS \
-   "(() => {\n" \
+   "(async () => {\n" \
    "   const me = window.App && App.m_CurrentUser && App.m_CurrentUser.strSteamID;\n" \
-   "   if (!me || BigInt(me) % 4294967296n === 0n || !window.webpackChunksteamui || !window.appStore\n" \
+   "   if (!me || BigInt(me) % 4294967296n === 0n || !window.appStore || !window.friendStore || !window.urlStore\n" \
    "         || !window.SteamUIStore || !SteamUIStore.WindowStore\n" \
    "         || !SteamUIStore.WindowStore.SteamUIWindows.length) return 'wait';\n" \
-   "   if (window.__fusebox) {\n" \
-   "      if (window.__fusebox.me === me && window.__fusebox.version === " STEAMUI_VERSION ") return 'ready';\n" \
-   "      window.__fusebox.undo();\n" \
-   "   }\n" \
-   "   let req, page, cache, store, links, plays = false, keys = false;\n" \
-   "   let react, hover, steamCard, css, strips, bar, jsx, column, Section, Body, entry;\n" \
-   "   webpackChunksteamui.push([[Symbol('fusebox')], {}, r => { req = r; }]);\n" \
-   "   if (!req || !req.m) return 'unsupported';\n" \
-   "   const pick = (id, test) => {\n" \
-   "      const exports = req(id);\n" \
-   "      return Object.values(exports).find(x => { try { return x && test(x); } catch (e) { return false; } });\n" \
-   "   };\n" \
-   "   for (const id of Object.keys(req.m)) {\n" \
-   "      const src = String(req.m[id]);\n" \
-   "      if (!page && src.includes('GetSections(') && src.includes('\"nonsteam\"'))\n" \
-   "         page = pick(id, x => x.prototype && x.prototype.GetSections);\n" \
-   "      if (!cache && /new \\w+\\.\\w+\\(\\{defaultOptions/.test(src))\n" \
-   "         cache = pick(id, x => x.setQueryData && x.getQueryCache);\n" \
-   "      if (src.includes('\"globalpercentages\"') && src.includes('\"user_achievements\"'))\n" \
-   "         keys = true;\n" \
-   "      if (!store && src.includes('GetFriendsInGame(') && src.includes('m_mapPlayerCache'))\n" \
-   "         store = pick(id, x => x.GetFriendState && x.GetFriendsInGame);\n" \
-   "      if (!links && /BuildSteamURL\\(\\w+,\\.\\.\\.\\w+\\)\\{/.test(src))\n" \
-   "         links = pick(id, x => typeof x === 'object' && x.BuildSteamURL);\n" \
-   "      if (src.includes('\"FriendsGameplayInfo\"')) plays = true;\n" \
-   "      /* For the card over a friend. */\n" \
-   "      try {\n" \
-   "         if (!hover && src.includes('RenderMiniProfile') && src.includes('renderPlaytime'))\n" \
-   "            hover = pick(id, x => x.prototype && Object.hasOwn(x.prototype, 'RenderMiniProfile'));\n" \
-   "         if (!steamCard && src.includes('bottom_section_additional:'))\n" \
-   "            steamCard = pick(id, x => x.prototype && x.prototype.render && /bottom_section_additional:/.test(x));\n" \
-   "         if (!css && src.includes('miniProfileGameContainer:')) {\n" \
-   "            const x = req(id);\n" \
-   "            css = x.miniProfileGameContainer ? x : pick(id, y => y.miniProfileGameContainer);\n" \
+   "   const here = () => window.__fusebox && window.__fusebox.me === me\n" \
+   "      && window.__fusebox.version === " STEAMUI_VERSION ";\n" \
+   "   if (here()) return 'ready';\n" \
+   "   let react, jsx, cache;\n" \
+   "   const main = [...document.scripts].find(x => x.type === 'module' && x.src);\n" \
+   "   if (!main) return 'unsupported';\n" \
+   "   /* Steam's first module and those it's made of: the same ones again, not\n" \
+   "      others. React's are behind functions that give them. */\n" \
+   "   try {\n" \
+   "      const text = await (await fetch(main.src)).text();\n" \
+   "      const parts = [...text.matchAll(/(?:from|import)\\s*[\"'](\\.\\/[^\"']+)[\"']/g)].map(m => new URL(m[1], main.src).href);\n" \
+   "      for (const url of new Set([main.src, ...parts])) {\n" \
+   "         const all = await import(url);\n" \
+   "         for (const name of Object.keys(all)) {\n" \
+   "            let x;\n" \
+   "            try {\n" \
+   "               x = all[name];\n" \
+   "               if (typeof x === 'function' && !x.length && !x.prototype && /\\.exports\\)$/.test(String(x))) x = x();\n" \
+   "               if (!x) continue;\n" \
+   "               if (!cache && x.setQueryData && x.getQueryCache) cache = x;\n" \
+   "               if (!jsx && x.jsx && x.jsxs) jsx = x;\n" \
+   "               if (!react && x.createElement && x.Component) react = x;\n" \
+   "            } catch (e) { }\n" \
    "         }\n" \
-   "         if (!strips && src.includes('PlaytimeSection:') && src.includes('PlaytimeContent:')) {\n" \
-   "            const x = req(id);\n" \
-   "            strips = x.PlaytimeSection ? x : pick(id, y => y.PlaytimeSection);\n" \
-   "         }\n" \
-   "         if (!bar && src.includes('AppButtonsContainer:') && src.includes('MenuButton:')) {\n" \
-   "            const x = req(id);\n" \
-   "            bar = x.AppButtonsContainer ? x : pick(id, y => y.AppButtonsContainer);\n" \
-   "         }\n" \
-   "         if (!column && src.includes('RightColumn:') && src.includes('Spotlights:')) {\n" \
-   "            const x = req(id);\n" \
-   "            column = x.RightColumn ? x : pick(id, y => y.RightColumn);\n" \
-   "         }\n" \
-   "         if (!Section && src.includes('AppDetailsSectionHasLabel') && src.includes('rightColumnSection:')) {\n" \
-   "            Section = pick(id, x => typeof x === 'object' && x.$$typeof);\n" \
-   "            Body = pick(id, x => typeof x === 'function' && String(x).includes('.BodyGutter'));\n" \
-   "         }\n" \
-   "         /* The overlay's button: the same entry each time it's asked for. */\n" \
-   "         if (!entry && src.includes('#AppOverlay_Toolbar_Achievements')) {\n" \
-   "            const of = pick(id, x => typeof x === 'function' && x('Achievements').buttonVisible), x = of && of('Achievements');\n" \
-   "            if (x && of('Achievements') === x) entry = x;\n" \
-   "         }\n" \
-   "         if (!jsx && /\\.jsxs=/.test(src)) {\n" \
-   "            const x = req(id);\n" \
-   "            if (x.jsx && x.jsxs) jsx = x;\n" \
-   "         }\n" \
-   "         if (!react && src.includes('cloneElement') && src.includes('useSyncExternalStore')) {\n" \
-   "            const x = req(id);\n" \
-   "            if (x.createElement && x.Component) react = x;\n" \
-   "         }\n" \
-   "      } catch (e) { }\n" \
-   "   }\n" \
-   "   if (!page || !cache || !keys) return 'unsupported';\n" \
-   "   const games = new Map(), original = page.prototype.GetSections;\n" \
+   "         if (cache && jsx && react) break;\n" \
+   "      }\n" \
+   "   } catch (e) { }\n" \
+   "   if (!cache || !jsx || !react) return 'unsupported';\n" \
+   "   /* Another may have come meanwhile. */\n" \
+   "   if (here()) return 'ready';\n" \
+   "   if (window.__fusebox) window.__fusebox.undo();\n" \
+   "   const store = window.friendStore, links = window.urlStore;\n" \
+   "   /* Had from what's drawn. */\n" \
+   "   let page, original, hover, own, Section, Body;\n" \
+   "   const games = new Map(), BADGES = 'https://media.retroachievements.org/Badge/';\n" \
    "   /* The pages drawn last, to draw again when their sections change. */\n" \
    "   let pages = [];\n" \
    "   const mark = app => setTimeout(() => pages.forEach(p => {\n" \
    "      try { if (p.props.overview.appid === app) p.forceUpdate(); } catch (e) { }\n" \
    "   }), 0);\n" \
-   "   page.prototype.GetSections = function(overview) {\n" \
+   "   const havePage = type => {\n" \
+   "      page = type;\n" \
+   "      original = page.prototype.GetSections;\n" \
+   "      page.prototype.GetSections = sectionsOf;\n" \
+   "   };\n" \
+   "   const sectionsOf = function(overview) {\n" \
    "      const sections = original.apply(this, arguments), app = overview && overview.appid;\n" \
    "      if (!pages.includes(this)) pages = [this, ...pages].slice(0, 4);\n" \
    "      if (!games.has(app) && !acts.has(app)) return sections;\n" \
@@ -160,7 +135,7 @@
    "   };\n" \
    "   /* The overlay. Details are made anew when Steam changes them, so what's\n" \
    "      answered instead is kept by them, and by the achievements it's of. */\n" \
-   "   const counts = new WeakMap(), facts = window.appDetailsStore, buttonWas = entry && entry.buttonVisible;\n" \
+   "   const counts = new WeakMap(), facts = window.appDetailsStore;\n" \
    "   const counted = (app, details) => {\n" \
    "      const list = games.get(app), kept = details && counts.get(details);\n" \
    "      if (!details || !list) return details;\n" \
@@ -178,7 +153,7 @@
    "         if (data && data.details) data.details = Object.assign({}, data.details);\n" \
    "      } catch (e) { }\n" \
    "   };\n" \
-   "   const overlay = !!(entry && facts && facts.GetAppDetails && facts.GetAchievements);\n" \
+   "   const overlay = !!(facts && facts.GetAppDetails && facts.GetAchievements);\n" \
    "   if (overlay) {\n" \
    "      const { GetAppDetails, GetAchievements } = facts;\n" \
    "      facts.GetAppDetails = function(app) { return counted(app, GetAppDetails.apply(this, arguments)); };\n" \
@@ -186,9 +161,8 @@
    "         const details = games.has(app) && this.GetAppDetails(app);\n" \
    "         return details ? details.achievements : GetAchievements.apply(this, arguments);\n" \
    "      };\n" \
-   "      entry.buttonVisible = function(o) { return !!(o && games.has(o.appid)) || buttonWas.apply(this, arguments); };\n" \
    "   }\n" \
-   "   const names = app => [['achievements', app, 'schema'], ['achievements', app, 'globalpercentages'],\n" \
+   "   const names = app => [['achievements', app, 'schema_v2'], ['achievements', app, 'globalpercentages'],\n" \
    "      ['achievements', app, 'user_achievements', me]];\n" \
    "   /* Friends: by name, and by the number they go by here; each game's. */\n" \
    "   const people = new Map(), numbers = new Map(), players = new Map(), later = new Map();\n" \
@@ -200,7 +174,7 @@
    "   const id64 = n => (76561197960265728n + BigInt(n)).toString();\n" \
    "   const playing = app => ['FriendsGameplayInfo', me, app, true];\n" \
    "   const ready = () => {\n" \
-   "      if (Friend || !store || !links || !plays) return !!Friend;\n" \
+   "      if (Friend) return true;\n" \
    "      try { Friend = store.GetFriendState(store.currentUserSteamID).constructor; } catch (e) { return false; }\n" \
    "      state = store.GetFriendState;\n" \
    "      inGame = store.GetFriendsInGame;\n" \
@@ -236,15 +210,10 @@
    "            return 'https://retroachievements.org/game/' + players.get(what);\n" \
    "         return link.apply(this, arguments);\n" \
    "      };\n" \
-   "      if (carded)\n" \
-   "         Object.defineProperty(hover.prototype, 'RenderMiniProfile', { configurable: true, get() {\n" \
-   "            const f = this.props && this.props.friend;\n" \
-   "            const p = f && numbers.get(f.accountid);\n" \
-   "            if (p) return () => card(p);\n" \
-   "            return own.get ? own.get.call(this) : own.value.bind(this);\n" \
-   "         } });\n" \
+   "      cardUp();\n" \
    "      undoFriends = () => {\n" \
-   "         if (carded) Object.defineProperty(hover.prototype, 'RenderMiniProfile', own);\n" \
+   "         if (own) Object.defineProperty(hover.prototype, 'RenderMiniProfile', own);\n" \
+   "         own = undefined;\n" \
    "         store.GetFriendState = state;\n" \
    "         store.GetFriendsInGame = inGame;\n" \
    "         store.GetCountFriendsInGame = count;\n" \
@@ -262,31 +231,29 @@
    "   };\n" \
    "   /* Under a friend's name on the card over them. */\n" \
    "   const doing = p => p.on ? 'Online' : p.time ? 'Last online ' + ago(p.time) : 'On RetroAchievements';\n" \
-   "   /* Steam's own card. For one who isn't playing, what they played last goes\n" \
-   "      where it shows how long a friend played (a strip at its bottom); for one\n" \
-   "      who is, the game's icon goes where its game area has a game's picture. */\n" \
-   "   const card = p => {\n" \
-   "      const e = react.createElement, strip = !p.on && p.last && strips && strips.PlaytimeSection;\n" \
-   "      const icon = el => {\n" \
-   "         const area = el && p.on && p.icon && css && css.gameLogo\n" \
-   "            && el.querySelector('.' + CSS.escape(css.miniProfileGameContainer));\n" \
-   "         if (!area || area.querySelector('img')) return;\n" \
-   "         const img = el.ownerDocument.createElement('img');\n" \
-   "         img.className = css.gameLogo;\n" \
-   "         /* Square, in a wide place. */\n" \
-   "         img.style.objectFit = 'contain';\n" \
-   "         img.src = p.icon;\n" \
-   "         area.prepend(img);\n" \
-   "      };\n" \
-   "      return e('div', { style: { display: 'contents' }, ref: icon },\n" \
-   "         e(steamCard, { persona: p.friend.persona, data_loader: p.friend.miniProfileData, is_friend: true,\n" \
-   "            bottom_section_additional: strip ? e('div', { className: strips.PlaytimeSection },\n" \
-   "               p.icon && e('img', { className: strips.GameLogo, src: p.icon, style: { width: '55px' } }),\n" \
-   "               e('div', { className: strips.PlaytimeContent }, e('div', null, 'Last played'),\n" \
-   "                  e('div', null, e('span', { className: strips.TimePlayed }, p.last)))) : undefined }));\n" \
+   "   /* Steam's own card, with what they play or played last where it shows how long\n" \
+   "      a friend played. */\n" \
+   "   const card = (p, steams) => {\n" \
+   "      const e = react.createElement, what = p.on ? p.seen : p.last;\n" \
+   "      const strip = (what || p.icon) && e('div', { style: { display: 'flex', gap: '10px', alignItems: 'center',\n" \
+   "         padding: '8px 12px', fontSize: '12px', color: '#8b929a' } },\n" \
+   "         p.icon && e('img', { src: p.icon, style: { width: '40px', height: '40px', objectFit: 'contain' } }),\n" \
+   "         e('div', null, !p.on && e('div', null, 'Last played'), e('div', { style: { color: '#dcdedf' } }, what)));\n" \
+   "      return react.cloneElement(steams(), { friend: p.friend, renderPlaytime: () => [!!p.on, strip || null] });\n" \
    "   };\n" \
-   "   const own = hover && Object.getOwnPropertyDescriptor(hover.prototype, 'RenderMiniProfile');\n" \
-   "   const carded = own && own.configurable && react && steamCard;\n" \
+   "   /* Once there are friends, and Steam drew one of its own. */\n" \
+   "   const cardUp = () => {\n" \
+   "      const was = Friend && hover && !own && Object.getOwnPropertyDescriptor(hover.prototype, 'RenderMiniProfile');\n" \
+   "      if (!was || !was.configurable) return;\n" \
+   "      own = was;\n" \
+   "      Object.defineProperty(hover.prototype, 'RenderMiniProfile', { configurable: true, get() {\n" \
+   "         const f = this.props && this.props.friend, p = f && numbers.get(f.accountid);\n" \
+   "         /* Steam's keeps itself in what it's asked of: not in this one. */\n" \
+   "         const of = p ? Object.create(hover.prototype, { props: { value: this.props } }) : this;\n" \
+   "         const steams = was.get ? was.get.call(of) : was.value.bind(of);\n" \
+   "         return p ? () => card(p, steams) : steams;\n" \
+   "      } });\n" \
+   "   };\n" \
    "   /* What's drawn from who is in a game (the library's list) looks again: it\n" \
    "      watches Steam's map of them for that game. */\n" \
    "   const poke = app => {\n" \
@@ -369,7 +336,6 @@
    "   const lately = new Map();\n" \
    "   const put = (app, list) => {\n" \
    "      const at = { updatedAt: Date.now() + 10 * 365 * 864e5 };\n" \
-   "      const badge = 'https://media.retroachievements.org/Badge/';\n" \
    "      const key = names(app), got = list.filter(a => a[5]);\n" \
    "      /* When each was, where that's known: Steam sorts by it. */\n" \
    "      const when = new Map((given.has(app) ? given.get(app).wins : []).filter(w => !w[1]).map(w => [w[0], w[2]]));\n" \
@@ -378,7 +344,7 @@
    "         groups: [{ id: 0, name: '', archived: false, ispublic: true, developeronly: false,\n" \
    "            dlcappid: 0, order: 0, achievements: list.map(a => ({ internal_key: a[0],\n" \
    "               api_name: 'RA_' + a[0], name: a[1], description: a[2], hidden: false, archived: false,\n" \
-   "               icon_achieved: badge + a[3] + '.png', icon_unachieved: badge + a[3] + '_lock.png',\n" \
+   "               icon_achieved: BADGES + a[3] + '.png', icon_unachieved: BADGES + a[3] + '_lock.png',\n" \
    "               groupid: 0 })) }] }, at);\n" \
    "      cache.setQueryData(key[1], { percentages: Object.fromEntries(list.map(a => [a[0], a[4]])) }, at);\n" \
    "      cache.setQueryData(key[2], { appid: app, steamid: me, schema_hash: 1,\n" \
@@ -392,7 +358,7 @@
    "      const key = e.query && e.query.queryKey, list = key && games.get(key[1]);\n" \
    "      if (!list || key[0] !== 'achievements' || e.type !== 'updated' || ours(e.query)\n" \
    "            || !e.action || e.action.type !== 'success') return;\n" \
-   "      if (key[2] === 'schema' || key[2] === 'globalpercentages'\n" \
+   "      if (key[2] === 'schema_v2' || key[2] === 'globalpercentages'\n" \
    "            || (key[2] === 'user_achievements' && key[3] === me))\n" \
    "         setTimeout(() => games.has(key[1]) && put(key[1], games.get(key[1])), 0);\n" \
    "   });\n" \
@@ -430,7 +396,7 @@
    "      [true, false].forEach(seen => cache.setQueryData([...spot, seen], null, at));\n" \
    "      const a = new some.constructor(app), known = new Map((games.get(app) || []).map(x => ['RA_' + x[0],\n" \
    "         { strID: 'RA_' + x[0], strName: x[1], strDescription: x[2], flAchieved: x[4], bHidden: false,\n" \
-   "            strImage: 'https://media.retroachievements.org/Badge/' + x[3] + '.png' }]));\n" \
+   "            strImage: BADGES + x[3] + '.png' }]));\n" \
    "      a.m_AchievementMap.set(app, known);\n" \
    "      g.missing = false;\n" \
    "      const who = name => {\n" \
@@ -492,17 +458,27 @@
    "      clicked = Date.now();\n" \
    "      send('open ' + app);\n" \
    "   };\n" \
-   "   if (react && bar && jsx && bar.MenuButton) {\n" \
+   "   {\n" \
    "      const Open = class extends react.Component {\n" \
+   "         constructor(props) { super(props); this.state = { look: '' }; this.drawn = el => this.like(el); }\n" \
    "         componentDidMount() { buttons.add(this); }\n" \
    "         componentWillUnmount() { buttons.delete(this); }\n" \
+   "         /* Like the bar's own buttons: the classes they all have. */\n" \
+   "         like(el) {\n" \
+   "            if (!el || this.state.look) return;\n" \
+   "            const all = [...el.parentElement.querySelectorAll('[role=button], button')].filter(x => x !== el);\n" \
+   "            const look = all.length > 1 ? [...all[0].classList].filter(c => all.every(x => x.classList.contains(c))).join(' ') : '';\n" \
+   "            if (look) this.setState({ look });\n" \
+   "         }\n" \
    "         render() {\n" \
-   "            const app = this.props.app, name = heard && opens.get(app);\n" \
+   "            const app = this.props.app, name = heard && opens.get(app), look = this.state.look;\n" \
    "            if (!name) return null;\n" \
-   "            return react.createElement('div', { className: bar.MenuButton, role: 'button', tabIndex: 0,\n" \
+   "            return react.createElement('div', { className: look, role: 'button', tabIndex: 0, ref: this.drawn,\n" \
    "               onClick: () => open(app), onKeyDown: e => { if (e.key === 'Enter') open(app); },\n" \
-   "               style: { width: 'auto', padding: '0 12px', marginRight: '10px', fontSize: '14px',\n" \
-   "                  whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' } }, 'Open ' + name);\n" \
+   "               style: { width: 'auto', padding: '0 12px', marginRight: '10px', fontSize: '14px', cursor: 'pointer',\n" \
+   "                  whiteSpace: 'nowrap', display: 'flex', alignItems: 'center',\n" \
+   "                  ...(look ? {} : { height: '32px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.1)' }) } },\n" \
+   "               'Open ' + name);\n" \
    "         }\n" \
    "      };\n" \
    "      /* Leaderboards: the user's place on each, and friends'. */\n" \
@@ -596,7 +572,36 @@
    "         }\n" \
    "      };\n" \
    "      plain = jsx.jsx;\n" \
+   "      /* Steam's parts, as it draws them. */\n" \
+   "      const seen = (type, props) => {\n" \
+   "         if (typeof type === 'function' && type.prototype) {\n" \
+   "            if (!page && type.prototype.GetSections) havePage(type);\n" \
+   "            if (!hover && Object.hasOwn(type.prototype, 'RenderMiniProfile')) {\n" \
+   "               hover = type;\n" \
+   "               cardUp();\n" \
+   "            }\n" \
+   "         }\n" \
+   "         const top = props && props.rightColumnSection && props.highlight, inside = props && props.children;\n" \
+   "         if (!Body && top && top.props && top.props.summary && inside && typeof inside.type === 'function') {\n" \
+   "            Section = type;\n" \
+   "            Body = inside.type;\n" \
+   "            setTimeout(redraw, 0);\n" \
+   "         }\n" \
+   "      };\n" \
    "      pictured = jsx.jsx = function(type, props, ...more) {\n" \
+   "         seen(type, props);\n" \
+   "         /* Steam puts its own address before an achievement's picture. */\n" \
+   "         if (props && typeof props.src === 'string' && props.src.indexOf(BADGES) > 0)\n" \
+   "            props = { ...props, src: props.src.substr(props.src.indexOf(BADGES)) };\n" \
+   "         /* The overlay's button for achievements: Steam asks if it's a shortcut. */\n" \
+   "         if (props && props.window === 'Achievements' && props.app && games.has(props.app.appid))\n" \
+   "            props = { ...props, app: Object.create(props.app, { BIsShortcut: { value: () => false } }) };\n" \
+   "         /* The achievements' section: friends' after the rest. */\n" \
+   "         if (Section && type === Section && props.highlight && props.highlight.props) {\n" \
+   "            const { summary, appid } = props.highlight.props;\n" \
+   "            if (summary && given.has(appid)) props = { ...props, children: e(react.Fragment, null, props.children,\n" \
+   "               e(Progress, { app: appid })) };\n" \
+   "         }\n" \
    "         if (!Row && props && props.bFriendsListEntry && props.friend) {\n" \
    "            Row = type;\n" \
    "            setTimeout(redraw, 0);\n" \
@@ -615,7 +620,8 @@
    "      };\n" \
    "      jsxs = jsx.jsxs;\n" \
    "      mine = jsx.jsxs = function(type, props, ...more) {\n" \
-   "         if (column && type === 'div' && props && props.className === column.RightColumn && Array.isArray(props.children)) {\n" \
+   "         seen(type, props);\n" \
+   "         if (type === 'div' && props && Array.isArray(props.children) && props.children.length > 5) {\n" \
    "            const part = c => c && c.props && c.props.children && c.props.children.props;\n" \
    "            const at = props.children.findIndex(c => part(c) && part(c).name === 'achievements');\n" \
    "            const on = at >= 0 && part(props.children[at]).parent;\n" \
@@ -625,11 +631,12 @@
    "                  ...props.children.slice(at + 1)] };\n" \
    "            }\n" \
    "         }\n" \
-   "         if (type === 'div' && props && props.className === bar.AppButtonsContainer && Array.isArray(props.children)) {\n" \
-   "            const of = props.children.find(c => c && c.props && c.props.overview);\n" \
-   "            if (of) props = { ...props, children: [\n" \
-   "               react.createElement(Open, { key: 'fusebox', app: of.props.overview.appid }), ...props.children] };\n" \
-   "         }\n" \
+   "         /* The bar right of Play: its first and last know of the game's info. */\n" \
+   "         const ends = type === 'div' && props && Array.isArray(props.children) && props.children.length > 2\n" \
+   "            && [props.children[0], props.children[props.children.length - 1]];\n" \
+   "         if (ends && ends.every(c => c && c.props && c.props.onGameInfoToggle && c.props.overview))\n" \
+   "            props = { ...props, children: [\n" \
+   "               react.createElement(Open, { key: 'fusebox', app: ends[0].props.overview.appid }), ...props.children] };\n" \
    "         /* Before the friends' list itself, which is second. */\n" \
    "         else if (type === 'div' && props && props.className === 'listContentContainer' && Array.isArray(props.children))\n" \
    "            props = { ...props, children: [...props.children.slice(0, 1), react.createElement(Party, { key: 'fusebox' }),\n" \
@@ -639,10 +646,6 @@
    "            const list = props.children[1];\n" \
    "            if (list && list.props && list.props.ShowMoreContent && acts.has(list.props.appid))\n" \
    "               props = { ...props, children: [false, list] };\n" \
-   "            /* The achievements' section: its number on top, and the rest. */\n" \
-   "            const top = props.children[0];\n" \
-   "            if (Body && list && list.type === Body && top && top.props && top.props.summary && given.has(top.props.appid))\n" \
-   "               props = { ...props, children: [top, list, e(Progress, { key: 'fusebox', app: top.props.appid })] };\n" \
    "         }\n" \
    "         [type, props] = stamped(type, props);\n" \
    "         return jsxs.call(this, type, props, ...more);\n" \
@@ -986,17 +989,24 @@
    "         });\n" \
    "      } catch (e) { }\n" \
    "   };\n" \
-   "   /* Bars drawn before, drawn again. */\n" \
-   "   const bars = () => mine && SteamUIStore.WindowStore.SteamUIWindows.forEach(w => {\n" \
+   "   /* Pages drawn before, and their bars, drawn again: and had from there. */\n" \
+   "   const bars = () => SteamUIStore.WindowStore.SteamUIWindows.forEach(w => {\n" \
    "      try {\n" \
-   "         w.BrowserWindow.document.querySelectorAll('.' + CSS.escape(bar.AppButtonsContainer)).forEach(el => {\n" \
+   "         const been = new Set(), again = [];\n" \
+   "         w.BrowserWindow.document.querySelectorAll('*').forEach(el => {\n" \
    "            let f = el[Object.keys(el).find(k => k.startsWith('__reactFiber'))];\n" \
-   "            while (f && !(f.stateNode && f.stateNode.forceUpdate)) f = f.return;\n" \
-   "            if (f) f.stateNode.forceUpdate();\n" \
-   "            /* And the page it's on, to have it in pages. */\n" \
-   "            while (f && !(f.stateNode && f.stateNode.GetSections)) f = f.return;\n" \
-   "            if (f) f.stateNode.forceUpdate();\n" \
+   "            for (; f && !been.has(f); f = f.return) {\n" \
+   "               been.add(f);\n" \
+   "               const o = f.stateNode;\n" \
+   "               if (!o || !o.forceUpdate || !o.props) continue;\n" \
+   "               if (o.GetSections) {\n" \
+   "                  if (!page) havePage(f.type);\n" \
+   "                  again.push(o);\n" \
+   "               }\n" \
+   "               else if (o.props.onGameInfoToggle) again.push(o);\n" \
+   "            }\n" \
    "         });\n" \
+   "         again.forEach(o => o.forceUpdate());\n" \
    "      } catch (e) { }\n" \
    "   });\n" \
    "   window.__fusebox = {\n" \
@@ -1115,7 +1125,7 @@
    "         clearTimeout(later.get(app));\n" \
    "         if (!ready()) {\n" \
    "            /* For two minutes; then with the next ones. */\n" \
-   "            if (store && links && plays && tries < 60)\n" \
+   "            if (tries < 60)\n" \
    "               later.set(app, setTimeout(() => window.__fusebox.friends(app, game, list, tries + 1), 2000));\n" \
    "            return 'later';\n" \
    "         }\n" \
@@ -1204,7 +1214,6 @@
    "         stop();\n" \
    "         if (opened) opened.unregister();\n" \
    "         if (overlay) {\n" \
-   "            entry.buttonVisible = buttonWas;\n" \
    "            delete facts.GetAppDetails;\n" \
    "            delete facts.GetAchievements;\n" \
    "         }\n" \
@@ -1224,7 +1233,7 @@
    "         [...given.keys()].forEach(forget);\n" \
    "         if (feed) quiet.forEach(name => { delete feed[name]; });\n" \
    "         [...games.keys()].forEach(drop);\n" \
-   "         page.prototype.GetSections = original;\n" \
+   "         if (page) page.prototype.GetSections = original;\n" \
    "         delete window.__fusebox;\n" \
    "         return 'ok';\n" \
    "      }\n" \
