@@ -29,6 +29,11 @@ void steam_set_shortcuts(bool on);
  * off; the port it needs is open to every program on the computer. */
 bool steam_menus(void);
 void steam_set_menus(bool on);
+/* Whether the ROMs in Steam are put in a collection for each system
+ * (steamui_collections), where content is added to Steam's menus. On until
+ * turned off. */
+bool steam_collections(void);
+void steam_set_collections(bool on);
 /* Whether FuseBox starts with the computer for that (background.h); on until
  * turned off. */
 bool steam_autostart(void);

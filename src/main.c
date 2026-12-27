@@ -729,6 +729,11 @@ static void job_clear_steam(void *data)
    steamui_clear(jobs_abort());
 }
 
+static void job_collections(void *data)
+{
+   steamui_collections(jobs_abort());
+}
+
 static void job_update_check(void *data)
 {
    struct msg *m = new_msg(MSG_UPDATE_CHECKED);
@@ -820,6 +825,8 @@ static void job_steam(void *data)
       if (m)
       {
          m->count = !steam_sync_live(jobs_abort());
+         if (steam_menus() && !m->count)
+            steamui_collections(jobs_abort());
          post(m);
       }
       library_save();
@@ -2860,6 +2867,8 @@ static float draw_steam_card(float x, float y, float w)
    static const char shortcuts[] = "Tick games in the list to add them as Steam shortcuts.";
    static const char menus[] = "Activity, achievements and buttons on games' pages in your library, and"
       " inviting friends to play. This opens a debugging port to access Steam.";
+   static const char collections[] = "Puts the ROMs you add to Steam in a collection for each system,"
+      " in Big Picture too. Your own collections aren't changed.";
    static const char autostart[] = "FuseBox needs to be running to add content to Steam menus. If"
       " toggled off FuseBox will not open until manually opened or starting a game added to Steam"
       " with FuseBox.";
@@ -2868,9 +2877,10 @@ static float draw_steam_card(float x, float y, float w)
    const char *shown = in ? "On ROMs' pages in your library, with friends who play them and"
       " leaderboards." : "On ROMs' pages in your library, with friends who play them and leaderboards."
       " Log in to retroachievements.org; the password isn't kept.";
-   float uh = setting_h(w, shortcuts), mh = setting_h(w, menus), ah = setting_h(w, autostart);
+   float uh = setting_h(w, shortcuts), mh = setting_h(w, menus), gh = setting_h(w, collections);
+   float ah = setting_h(w, autostart);
    float sh = setting_h(w, shown), lh = login_h(in), cy, bw, fw, rx = x + w - S(24);
-   float h = S(58) + S(28) + uh + S(12) + mh + S(12) + sh + lh + S(12) + ah + S(22)
+   float h = S(58) + S(28) + uh + S(12) + mh + S(12) + gh + S(12) + sh + lh + S(12) + ah + S(22)
       + (on ? S(52) : app.menus_note[0] ? S(26) : 0);
 
    cy = settings_card(x, y, w, h, "Steam");
@@ -2904,6 +2914,12 @@ static float draw_steam_card(float x, float y, float w)
       }
    }
    cy += mh + S(12);
+   if (setting_row(x, cy, w, "Collections for ROMs", collections, 0, steam_collections(), on))
+   {
+      steam_set_collections(!steam_collections());
+      jobs_add(job_collections, NULL, JOB_NOW, false);
+   }
+   cy += gh + S(12);
    if (setting_row(x, cy, w, "Show RetroAchievements in Steam", shown, lh, ra_in_steam(), on))
    {
       bool was = ra_in_steam();

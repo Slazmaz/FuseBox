@@ -314,6 +314,8 @@ enum steamui steamui_push(bool only_friends, int *games, SDL_AtomicInt *abort)
    lan_read_once(steam_settings_dir());
    push_opens(url, abort);
    push_lan(url, abort);
+   if (!only_friends)
+      steamui_collections(abort);
    keep = SDL_IOFromDynamicMem();
    acts = SDL_IOFromDynamicMem();
    if (!(list = collect(&count)) || !keep || !acts)
@@ -594,6 +596,87 @@ bool steamui_take_out(Uint32 appid, SDL_AtomicInt *abort)
       return false;
    SDL_IOprintf(io, APPS "a.RemoveShortcut(%u); return 'ok'; })()", (unsigned)appid);
    return run_script(io, result, sizeof(result), abort);
+}
+
+/* ---- Collections --------------------------------------------------------- */
+
+/* Steam's own store of them. Which shortcuts are in one it keeps on this computer,
+ * the collection itself with the account: another computer's FuseBox has the same
+ * ones, by their ids, with its own shortcuts. So one is only taken out when its last
+ * game here leaves it, not when it's found empty.
+ * Saving a new one, Steam deletes others of its name: there's none made then. */
+#define COLLECTIONS \
+   "const s = window.collectionStore, own = 'uc-fusebox-', has = app => appStore.GetAppOverviewByAppID(app);" \
+   " if (!s || !s.collectionsFromStorage || !['GetCollection', 'GetUserCollectionsByName', 'NewUnsavedCollection']" \
+   ".every(f => typeof s[f] === 'function')) return '';" \
+   " const all = Object.values(want).flatMap(w => w[1]);" \
+   /* Steam hasn't read its shortcuts yet. */ \
+   " if (all.length && !all.some(has)) return '';" \
+   " let n = 0;" \
+   " for (const c of [...s.collectionsFromStorage.values()]) {" \
+   " if (!c.id.startsWith(own)) continue;" \
+   " const w = (want[c.id.slice(own.length)] || ['', []])[1], had = c.internalAddedList;" \
+   /* What the user put there stays, but for shortcuts that are gone. */ \
+   " const next = new Set([...had].filter(a => (a < 0x80000000 || has(a)) && (w.includes(a) || !roms.includes(a))));" \
+   " for (const a of w) if (has(a)) next.add(a);" \
+   " if (next.size === had.size && [...next].every(a => had.has(a))) continue;" \
+   " if (!next.size && !c.bIsDynamic) await c.Delete();" \
+   " else { had.clear(); next.forEach(a => had.add(a)); await c.Save(); }" \
+   " n++; }" \
+   " for (const key of Object.keys(want)) {" \
+   " const name = want[key][0], apps = want[key][1].map(has).filter(a => a);" \
+   " if (!apps.length || s.GetCollection(own + key) || s.GetUserCollectionsByName(name).length) continue;" \
+   " const c = s.NewUnsavedCollection(name, undefined, apps); c.m_strId = own + key;" \
+   " if (c.id !== own + key) return '';" \
+   " await c.Save(); n++; }" \
+   " return String(n); })()"
+
+bool steamui_collections(SDL_AtomicInt *abort)
+{
+   SDL_IOStream *io = SDL_IOFromDynamicMem();
+   bool on = steam_collections(), ok, first = true;
+   char key[64], result[64];
+   int i, k, n = 0;
+
+   if (!io)
+      return false;
+   SDL_IOprintf(io, "(async () => { const want = {");
+   library_lock();
+   for (i = 0; on && i < library_count(); i++)
+   {
+      const struct game *g = library_game(i);
+
+      if (!g->rom[0] || !g->steam_appid || !g->source[0])
+         continue;
+      /* Each system once, with all of its games. */
+      for (k = 0; k < i; k++)
+         if (library_game(k)->rom[0] && library_game(k)->steam_appid
+               && SDL_strcmp(library_game(k)->source, g->source) == 0)
+            break;
+      if (k < i)
+         continue;
+      library_normalize(g->source, key, sizeof(key));
+      SDL_IOprintf(io, "%s'%s':[", first ? "" : ",", key);
+      json_write_string(io, g->source);
+      first = false;
+      for (n = 0; k < library_count(); k++)
+         if (library_game(k)->rom[0] && library_game(k)->steam_appid
+               && SDL_strcmp(library_game(k)->source, g->source) == 0)
+            SDL_IOprintf(io, "%s%u", n++ ? "," : ",[", (unsigned)library_game(k)->steam_appid);
+      SDL_IOprintf(io, "]]");
+   }
+   SDL_IOprintf(io, "}, roms = [");
+   for (i = n = 0; i < library_count(); i++)
+      if (library_game(i)->rom[0] && library_game(i)->steam_appid)
+         SDL_IOprintf(io, "%s%u", n++ ? "," : "", (unsigned)library_game(i)->steam_appid);
+   library_unlock();
+   SDL_IOprintf(io, "]; " COLLECTIONS);
+   ok = run_script(io, result, sizeof(result), abort);
+   if (!ok)
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Steam's collections can't be changed now");
+   else if (result[0] != '0')
+      SDL_Log("Steam collections: %s changed", result);
+   return ok;
 }
 
 /* An image as an address that holds it; empty without one, or one that's too

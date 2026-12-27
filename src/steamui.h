@@ -78,6 +78,11 @@ bool steamui_put_input(Uint32 appid, bool on, SDL_AtomicInt *abort);
 bool steamui_put_icon(Uint32 appid, const char *path, SDL_AtomicInt *abort);
 bool steamui_put_art(Uint32 appid, enum art_type type, const char *file, SDL_AtomicInt *abort);
 bool steamui_take_out(Uint32 appid, SDL_AtomicInt *abort);
+/* Puts the ROMs in Steam in a collection for each system, or with those turned off
+ * (steam_collections) takes them out again. Only FuseBox's own are changed, told by
+ * their ids; one of the user's by a system's name stays, and that system gets none.
+ * Steam keeps them. False if it can't now. Blocking. */
+bool steamui_collections(SDL_AtomicInt *abort);
 /* Gives Steam the pictures of a game that isn't in Steam, for an invite to it:
  * "art <id>", which steamui_asked also tells of. */
 bool steamui_art(Uint32 id, SDL_AtomicInt *abort);

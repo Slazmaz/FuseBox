@@ -10,6 +10,7 @@ An app that handles Steam integration for non-Steam games. Easily add non-Steam 
 
 - Add any game, app or ROM to your Steam library. (optional)
   - ``For ROMs you can assign your emulator of choice through the game's options inside FuseBox.``
+- Sort your ROMs into a Steam collection for each system, also in Big Picture. (optional)
 - Pick cover, wide, hero, logo and icon art from [SteamGridDB](https://www.steamgriddb.com/), still or animated.
 - View achievements, friends, and leaderboard data from [RetroAchievements](https://retroachievements.org/) from inside your Steam library.
 - Invite friends to multiplayer through Steam.

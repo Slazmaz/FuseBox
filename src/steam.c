@@ -20,7 +20,7 @@ static struct
    char config[1024];
    /* Under lock. */
    SDL_Mutex *lock;
-   bool shortcuts, menus, autostart, made_file;
+   bool shortcuts, menus, collections, autostart, made_file;
    int port;
 } set;
 
@@ -37,10 +37,10 @@ static void save_settings(void)
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Can't write %s: %s", path, SDL_GetError());
       return;
    }
-   SDL_IOprintf(io, "{\n  \"shortcuts\": %s,\n  \"menus\": %s,\n  \"autostart\": %s,\n"
-         "  \"made_file\": %s,\n  \"port\": %d\n}\n", set.shortcuts ? "true" : "false",
-         set.menus ? "true" : "false", set.autostart ? "true" : "false",
-         set.made_file ? "true" : "false", set.port);
+   SDL_IOprintf(io, "{\n  \"shortcuts\": %s,\n  \"menus\": %s,\n"
+         "  \"collections\": %s,\n  \"autostart\": %s,\n  \"made_file\": %s,\n"
+         "  \"port\": %d\n}\n", set.shortcuts ? "true" : "false", set.menus ? "true" : "false",
+         set.collections ? "true" : "false", set.autostart ? "true" : "false", set.made_file ? "true" : "false", set.port);
    SDL_CloseIO(io);
 }
 
@@ -66,6 +66,7 @@ void steam_read_settings(const char *config_dir)
    {
       set.shortcuts = old || json_bool(root, "shortcuts", true);
       set.menus = old && root ? ra_active() : json_bool(root, "menus", true);
+      set.collections = !root || json_bool(root, "collections", true);
       set.autostart = !root || json_bool(root, "autostart", true);
       set.made_file = root && json_bool(root, "made_file", false);
       set.port = root ? (int)json_num(root, "port", 0) : 0;
@@ -114,6 +115,16 @@ bool steam_menus(void)
 void steam_set_menus(bool on)
 {
    change_setting(&set.menus, on);
+}
+
+bool steam_collections(void)
+{
+   return get_setting(&set.collections);
+}
+
+void steam_set_collections(bool on)
+{
+   change_setting(&set.collections, on);
 }
 
 bool steam_autostart(void)
