@@ -25,6 +25,8 @@ static const struct
    { "Game Boy Color", RC_CONSOLE_GAMEBOY_COLOR },
    { "Game Boy Advance", RC_CONSOLE_GAMEBOY_ADVANCE },
    { "Nintendo DS", RC_CONSOLE_NINTENDO_DS },
+   /* Decrypted ones: there are no keys here. */
+   { "Nintendo 3DS", RC_CONSOLE_NINTENDO_3DS },
    { "Virtual Boy", RC_CONSOLE_VIRTUAL_BOY },
    { "Genesis", RC_CONSOLE_MEGA_DRIVE },
    { "Sega 32X", RC_CONSOLE_SEGA_32X },
@@ -275,7 +277,7 @@ bool ra_hashable(const char *rom)
 {
    /* Compressed: rcheevos would hash the wrong bytes, or none. */
    static const char *const cannot[] = { "chd", "wbfs", "ciso", "cso", "zso", "pbp", "7z", "ecm",
-      "gz", "mds", "ccd", NULL };
+      "gz", "mds", "ccd", "zcci", "zcxi", NULL };
 
    return !any_of(extension(rom), cannot);
 }
