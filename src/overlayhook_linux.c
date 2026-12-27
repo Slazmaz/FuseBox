@@ -10,6 +10,8 @@
  *   overlay the same way.
  * - A Flatpak's (started by inject_flatpak): the overlay is told it's in Steam's
  *   pid namespace and its pid there.
+ * - Controllers the game reads itself: the overlay keeps them from it while it's
+ *   open, but only those it saw opened by open, not by open64.
  * What the overlay takes (its key, and all while it's open), the game isn't told.
  * Nothing of any game in particular. Steam's functions used are its own, not made
  * for others: where they aren't, the game is told all, as without this. */
@@ -19,7 +21,9 @@
 #include <X11/Xutil.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -715,6 +719,10 @@ HOOK xcb_cookie xcb_map_window(void *connection, uint32_t window)
  * 2, as Qt's), shown to the overlay; what it takes, the game isn't given. Not
  * Xlib's (its games' Steam sees), nor before a window was told of as above. */
 static bool xcb_game;
+/* Whether one of its windows has the focus, known before a window was told of too:
+ * it mostly has it by then, and isn't told again. Without it the overlay opens, but
+ * Steam leaves the controller to the game. */
+static bool xcb_focused;
 
 static uint32_t u32(const uint8_t *p, int at)
 {
@@ -859,6 +867,8 @@ static bool taken_xcb(const uint8_t *e)
    bool taken = false;
 
    pthread_mutex_lock(&lock);
+   if (type == FocusIn || type == FocusOut)
+      xcb_focused = type == FocusIn;
    if (!xcb_game || !start_x())
    {
       pthread_mutex_unlock(&lock);
@@ -942,19 +952,81 @@ XCB_EVENT_HOOK(xcb_wait_for_event)
 XCB_EVENT_HOOK(xcb_poll_for_event)
 XCB_EVENT_HOOK(xcb_poll_for_queued_event)
 
+/* The focus it had before, told again for a while: the overlay takes some seconds to
+ * start, and what it's told before that may be lost. */
+static void *tell_focus(void *unused)
+{
+   int i;
+
+   (void)unused;
+   for (i = 0; i < 10; i++)
+   {
+      pthread_mutex_lock(&lock);
+      if (xcb_focused && start_x())
+      {
+         x.focused = false;
+         focus(true, false);
+      }
+      pthread_mutex_unlock(&lock);
+      sleep(1);
+   }
+   return NULL;
+}
+
 HOOK void VulkanSteamOverlaySetWindowType(uintptr_t window, int type)
 {
    set_window_type_fn steam = (set_window_type_fn)steams("VulkanSteamOverlaySetWindowType");
+   bool first = false;
+   pthread_t thread;
 
    if (type == 2 && by_xcb((uint32_t)window))
    {
       type = 3;
       pthread_mutex_lock(&lock);
+      first = !xcb_game;
       xcb_game = true;
       pthread_mutex_unlock(&lock);
    }
    if (steam)
       steam(window, type);
+   if (first && pthread_create(&thread, NULL, tell_focus, NULL) == 0)
+      pthread_detach(thread);
+}
+
+/* ---- Controllers --------------------------------------------------------- */
+
+/* Steam's open remembers what's a controller, and its read gives the game nothing
+ * of them while the overlay is open. A game built for big files calls open64
+ * instead (the same here), which Steam doesn't have: told of it as by open. */
+static int open_input(const char *name, const char *path, int flags, mode_t mode)
+{
+   typedef int (*open_fn)(const char *, int, ...);
+   open_fn f = NULL;
+
+   if (strncmp(path, "/dev/input/event", 16) == 0)
+      f = (open_fn)steams("open");
+   if (!f)
+      f = (open_fn)dlsym(RTLD_NEXT, name);
+   if (!f)
+   {
+      errno = ENOSYS;
+      return -1;
+   }
+   return f(path, flags, mode);
+}
+
+HOOK int open64(const char *path, int flags, ...)
+{
+   mode_t mode = 0;
+   va_list args;
+
+   if (__OPEN_NEEDS_MODE(flags))
+   {
+      va_start(args, flags);
+      mode = va_arg(args, mode_t);
+      va_end(args);
+   }
+   return open_input("open64", path, flags, mode);
 }
 
 /* ---- In a Flatpak ------------------------------------------------------------ */
